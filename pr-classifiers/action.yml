@@ -24,6 +24,10 @@ inputs:
     description: "'true' keeps one summary comment on the pull request. Needs `pull-requests: write`."
     required: false
     default: 'false'
+  comment-as-app:
+    description: "'true' writes the summary comment as the GitHub App instead of `github-actions[bot]`. The app must be installed on this repository with pull requests write access."
+    required: false
+    default: 'false'
   upload-result:
     description: "'true' uploads the public result JSON as a workflow artifact."
     required: false
@@ -77,6 +81,17 @@ runs:
         path: .classifiers
         persist-credentials: false
 
+    - name: Get a token for the summary comment
+      id: comment-app
+      if: ${{ inputs.publish-comment == 'true' && inputs.comment-as-app == 'true' }}
+      uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+      with:
+        client-id: ${{ inputs.app-client-id }}
+        private-key: ${{ inputs.app-private-key }}
+        repositories: ${{ github.event.repository.name }}
+        # The token can comment on this repository's pull requests and nothing else.
+        permission-pull-requests: write
+
     - name: Classify the pull request
       id: classify
       # A local path in a composite action resolves against the workspace, where the
@@ -92,6 +107,9 @@ runs:
         result-path: pr-classifiers-result.json
         publish-label: ${{ inputs.publish-label }}
         publish-comment: ${{ inputs.publish-comment }}
+        # Empty unless comment-as-app is on; the action then comments with the workflow token.
+        comment-token: ${{ steps.comment-app.outputs.token }}
+        comment-author: ${{ steps.comment-app.outputs.app-slug && format('{0}[bot]', steps.comment-app.outputs.app-slug) || '' }}
 
     - name: Upload the result
       if: ${{ always() && inputs.upload-result == 'true' }}

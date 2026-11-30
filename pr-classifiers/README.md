@@ -66,6 +66,7 @@ Keep the `concurrency` block exactly as in the example. It puts runs started by 
 | `classifiers-ref` | No | pinned commit | Commit of `getsentry/classifiers` to run |
 | `publish-label` | No | `true` | `true` lets the action own the labels it publishes |
 | `publish-comment` | No | `false` | `true` keeps one summary comment on the pull request |
+| `comment-as-app` | No | `false` | `true` writes the summary comment as the GitHub App from `app-client-id` instead of `github-actions[bot]`. The app must be installed on the repository with pull requests write access |
 | `upload-result` | No | `true` | `true` uploads the public result JSON as the artifact `pr-classifiers-<number>` |
 
 The fact sheet is read from the pull request's base commit, so a pull request that changes the sheet is scored with the sheet already merged, and such a pull request is never `low`.
