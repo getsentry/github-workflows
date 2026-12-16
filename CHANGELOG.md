@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- PR Classifiers - Stop raising PRs that only change issue, discussion or pull request templates from low. The `getsentry/classifiers` defaults now tag only the `.github` paths GitHub reads as build-release. ([#191](https://github.com/getsentry/github-workflows/pull/191))
+
 ## 3.6.0
 
 ### Features
