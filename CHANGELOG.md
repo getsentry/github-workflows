@@ -5,6 +5,8 @@
 ### Fixes
 
 - PR Classifiers - Stop raising PRs that only change issue, discussion or pull request templates from low. The `getsentry/classifiers` defaults now tag only the `.github` paths GitHub reads as build-release. ([#191](https://github.com/getsentry/github-workflows/pull/191))
+- PR Classifiers - Stop ending PRs that change a submodule, such as a submodule bump, as `incomplete_snapshot`. A submodule now counts as a +1/-1 change, like on GitHub. ([#192](https://github.com/getsentry/github-workflows/pull/192))
+- PR Classifiers - Stop tagging `Cargo.lock` as `dependencies` by default, so a library crate's lockfile-only PR is no longer kept from low. A repository that ships artifacts built from its own Cargo workspace should tag `Cargo.lock` as `dependencies` in its `.github/classifiers.toml`. ([#192](https://github.com/getsentry/github-workflows/pull/192))
 
 ## 3.6.0
 

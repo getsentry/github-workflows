@@ -15,7 +15,7 @@ inputs:
   classifiers-ref:
     description: 'Commit of getsentry/classifiers to run. Leave unset to use the commit this action was released with.'
     required: false
-    default: 'd7cc512a8e1fa1a42dc92bb61cb5f951c983ba56'
+    default: '6648ca92b7a6bf6ebf5ac9c7e64eded6027cfeb9'
   publish-label:
     description: "'true' lets the action own the labels it publishes on the pull request. Needs `pull-requests: write`."
     required: false
