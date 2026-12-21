@@ -149,7 +149,7 @@ Git lookup or fetch failures are also reported as errors. Annotated release tags
     * `path/to/file.cmake` - auto-detection (single dependency only)
   * type: string
   * required: true
-* `name`: Name used in the PR title and the changelog entry.
+* `name`: Dependency name used in the commit message, PR title and body, and changelog entry.
   * type: string
   * required: true
 * `pattern`: RegEx pattern that will be matched against available versions when picking the latest one.
