@@ -8,6 +8,12 @@
 - PR Classifiers - Stop ending PRs that change a submodule, such as a submodule bump, as `incomplete_snapshot`. A submodule now counts as a +1/-1 change, like on GitHub. ([#192](https://github.com/getsentry/github-workflows/pull/192))
 - PR Classifiers - Stop tagging `Cargo.lock` as `dependencies` by default, so a library crate's lockfile-only PR is no longer kept from low. A repository that ships artifacts built from its own Cargo workspace should tag `Cargo.lock` as `dependencies` in its `.github/classifiers.toml`. ([#192](https://github.com/getsentry/github-workflows/pull/192))
 
+### Dependencies
+
+- Bump Danger JS from v13.0.5 to v14.2.0 ([#172](https://github.com/getsentry/github-workflows/pull/172))
+  - [changelog](https://github.com/danger/danger-js/blob/main/CHANGELOG.md#1420)
+  - [diff](https://github.com/danger/danger-js/compare/13.0.5...14.2.0)
+
 ## 3.6.0
 
 ### Features
