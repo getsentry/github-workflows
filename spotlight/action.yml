@@ -1,0 +1,27 @@
+name: 'Spotlight test'
+description: 'Runs a small app with your SDK against fake Sentry and Spotlight servers, and checks it against the Spotlight SDK spec'
+author: 'Sentry'
+
+inputs:
+  command:
+    description: 'Command that starts the test app. See the README for what the app has to do.'
+    required: true
+  working-directory:
+    description: 'Directory to run the command in.'
+    required: false
+    default: '.'
+  known-gaps:
+    description: 'Path to a JSON file, relative to working-directory, that maps the cases your SDK is known to fail to the reason, such as an issue link.'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run the Spotlight test
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COMMAND: ${{ inputs.command }}
+        KNOWN_GAPS: ${{ inputs.known-gaps }}
+      run: node "$GITHUB_ACTION_PATH/check-spotlight.mjs" "$COMMAND" "$KNOWN_GAPS"

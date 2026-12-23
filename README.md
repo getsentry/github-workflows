@@ -34,6 +34,12 @@ Classifies a pull request with the internal classifiers action and labels it, wi
 
 **[📖 View full documentation →](pr-classifiers/README.md)**
 
+### Spotlight Test
+
+Runs a small app with your SDK against fake Sentry and Spotlight servers, and checks it against the Spotlight SDK spec.
+
+**[📖 View full documentation →](spotlight/README.md)**
+
 ## Legacy Reusable Workflows (v2)
 
 > ⚠️ **Deprecated**: Reusable workflows have been converted to composite actions in v3. Please migrate to the composite actions above.

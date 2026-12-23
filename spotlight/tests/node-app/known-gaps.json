@@ -1,0 +1,7 @@
+{
+  "env-values": "Whitespace isn't trimmed",
+  "sampling": "Unsampled errors and spans aren't recorded",
+  "spotlight-down": "Gives up after 4 failures",
+  "failure-log": "Only logs in debug mode",
+  "dsn-errors": "https://github.com/getsentry/sentry-javascript/pull/27815"
+}

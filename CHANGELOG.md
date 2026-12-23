@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Features
+
+- Spotlight Test - Add an action that runs a small app with an SDK against fake Sentry and Spotlight servers, and checks it against the [Spotlight SDK spec](https://develop.sentry.dev/sdk/foundations/client/integrations/spotlight/). ([#194](https://github.com/getsentry/github-workflows/pull/194))
+
 ### Fixes
 
 - PR Classifiers - Stop raising PRs that only change issue, discussion or pull request templates from low. The `getsentry/classifiers` defaults now tag only the `.github` paths GitHub reads as build-release. ([#191](https://github.com/getsentry/github-workflows/pull/191))
