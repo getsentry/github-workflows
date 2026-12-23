@@ -61,7 +61,7 @@ function parseEnvelope(body) {
   return items;
 }
 
-/** An envelope endpoint that records what it gets. */
+/** A server that records the envelopes and other requests it gets. */
 class Receiver {
   requests = [];
 
@@ -132,7 +132,7 @@ async function freePort() {
   return receiver.port;
 }
 
-/** Runs the app once and returns what each server got. */
+/** Runs the app once and returns what each server got. `service` is what the app calls itself. */
 async function runApp(
   command,
   { dsn = {}, spotlight = {}, env, option, sampleRate = 1, rounds = 1, spotlightStartsAfter = 0, killWhen } = {},
@@ -140,6 +140,7 @@ async function runApp(
   const sentry = await new Receiver(dsn ?? {}).listen();
   const local = new Receiver(spotlight);
   const fallback = await new Receiver().listen(DEFAULT_PORT);
+  const service = await new Receiver().listen();
   const port = spotlightStartsAfter ? await freePort() : (await local.listen()).port;
   const url = `http://localhost:${port}${SPOTLIGHT_PATH}`;
 
@@ -150,8 +151,9 @@ async function runApp(
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
       ...Object.fromEntries(inherited),
-      TEST_SAMPLE_RATE: String(sampleRate),
+      ...(sampleRate !== null && { TEST_SAMPLE_RATE: String(sampleRate) }),
       TEST_ROUNDS: String(rounds),
+      TEST_REQUEST_URL: `http://localhost:${service.port}/`,
       // Not the host that Spotlight has, because SDKs ignore requests to the DSN's host
       ...(dsn && { SENTRY_DSN: `http://key@127.0.0.1:${sentry.port}/1` }),
       ...(env !== undefined && { SENTRY_SPOTLIGHT: env === 'url' ? url : env }),
@@ -162,7 +164,7 @@ async function runApp(
   child.stdout.on('data', data => (output += data));
   child.stderr.on('data', data => (output += data));
 
-  const result = { sentry, local, fallback, port, problems: [] };
+  const result = { sentry, local, fallback, service, port, problems: [] };
   let exited = false;
   const exit = new Promise(resolve => child.once('close', resolve)).then(code => {
     exited = true;
@@ -189,7 +191,7 @@ async function runApp(
     }
     await exit;
   }
-  await Promise.all([sentry, local, fallback].map(receiver => receiver.server.listening && receiver.close()));
+  await Promise.all([sentry, local, fallback, service].map(receiver => receiver.server.listening && receiver.close()));
 
   for (const request of [...sentry.requests, ...local.requests, ...fallback.requests]) {
     if (request.error && !killWhen) result.problems.push(request.error);
@@ -200,6 +202,39 @@ async function runApp(
 /** Guards cases that would also pass if the SDK never used Spotlight. */
 function expectRequests(receiver) {
   return receiver.requests.length ? [] : ['Spotlight got no requests'];
+}
+
+/** What the app's own request tells the service about sampling. */
+function samplingHeaders({ service }) {
+  const { 'sentry-trace': trace = '', baggage = '' } = service.requests[0]?.headers ?? {};
+  const values = baggage.split(',').map(item => item.trim());
+  return [
+    `the sentry-trace flag ${JSON.stringify(trace.split('-')[2]) ?? 'unset'}`,
+    ...['sentry-sampled=', 'sentry-sample_rate='].map(key => values.find(item => item.startsWith(key)) ?? `no ${key}`),
+  ].join(', ');
+}
+
+/** Checks that only Spotlight gets the `dropped` kinds, and that nothing else changes. */
+async function checkSampling({ run, all, knownGaps }, sampleRate, dropped) {
+  const off = await run({ sampleRate });
+  const on = await run({ sampleRate, option: 'url' });
+  const problems = [
+    ...expectKinds('with a DSN, Spotlight', on.local, all),
+    ...expectKinds(
+      'with a DSN, Sentry',
+      on.sentry,
+      all.filter(kind => !dropped.includes(kind)),
+    ),
+  ];
+  const [before, after] = [samplingHeaders(off), samplingHeaders(on)];
+  if (before !== after) problems.push(`the app's own request has ${after}. Without Spotlight, it has ${before}`);
+
+  // An SDK that doesn't start without a DSN can still pass this case
+  if (!knownGaps['no-dsn']) {
+    const { local } = await run({ option: 'url', sampleRate, dsn: null });
+    problems.push(...expectKinds('without a DSN, Spotlight', local, all));
+  }
+  return problems;
 }
 
 /** Lines that are about Spotlight, by its name or its port. */
@@ -280,23 +315,9 @@ const CASES = {
     return same ? [] : [`Spotlight and Sentry didn't get the same items in the same envelopes`];
   },
 
-  sampling: async ({ run, all, knownGaps }) => {
-    const withDsn = await run({ option: 'url', sampleRate: 0 });
-    const problems = [
-      ...expectKinds('with a DSN, Spotlight', withDsn.local, all),
-      ...expectKinds(
-        'with a DSN, Sentry',
-        withDsn.sentry,
-        all.filter(kind => kind !== 'error' && kind !== 'span'),
-      ),
-    ];
-    // An SDK that doesn't start without a DSN can still pass this case
-    if (!knownGaps['no-dsn']) {
-      const withoutDsn = await run({ option: 'url', sampleRate: 0, dsn: null });
-      problems.push(...expectKinds('without a DSN, Spotlight', withoutDsn.local, all));
-    }
-    return problems;
-  },
+  sampling: context => checkSampling(context, 0, ['error', 'span']),
+
+  'no-sample-rate': context => checkSampling(context, null, ['span']),
 
   'spotlight-down': async ({ run, all }) => {
     const { local, sentry } = await run({ option: 'url', ...LATE_START });
@@ -386,11 +407,17 @@ async function main() {
   // What the app sends to Sentry without Spotlight is what every other case expects
   const baseline = await runApp(command);
   const all = baseline.sentry.kinds;
-  if (baseline.problems.length || !all.includes('error') || !all.includes('span')) {
+  const isTraced = baseline.service.requests[0]?.headers['sentry-trace']?.endsWith('-1');
+  if (baseline.problems.length || !all.includes('error') || !all.includes('span') || !isTraced) {
     console.log(baseline.output);
     throw new Error(
-      `Without Spotlight, the app has to send an error and a span to SENTRY_DSN and exit. ` +
-        [`It sent: ${all.join(', ') || 'nothing'}`, ...baseline.problems].join('; '),
+      `Without Spotlight, the app has to send an error and a span to SENTRY_DSN, ` +
+        `a request with a sampled sentry-trace header to TEST_REQUEST_URL, and exit. ` +
+        [
+          `It sent: ${all.join(', ') || 'nothing'}`,
+          ...(isTraced ? [] : ['the request or its header is missing']),
+          ...baseline.problems,
+        ].join('; '),
     );
   }
   console.log(`The app sends: ${all.join(', ')}\n`);

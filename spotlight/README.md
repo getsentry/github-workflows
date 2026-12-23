@@ -43,9 +43,9 @@ node <path to github-workflows>/spotlight/check-spotlight.mjs "node app.mjs" kno
 [`tests/node-app/app.mjs`](tests/node-app/app.mjs) is an example. The app has to:
 
 1. Start the SDK with debug mode off. The SDK reads `SENTRY_DSN` and `SENTRY_SPOTLIGHT` itself, so the app doesn't pass them on.
-2. Use `TEST_SAMPLE_RATE` as the sample rate for errors and traces. If the SDK rejects `0`, use the smallest rate that it accepts.
+2. Use `TEST_SAMPLE_RATE` as the sample rate for errors and traces. If the SDK rejects `0`, use the smallest rate that it accepts. If the variable isn't set, don't set the rates.
 3. If `TEST_SPOTLIGHT` is set, set the `spotlight` option to it. It's `true`, `false`, or a URL. If your SDK has two options, a URL sets both.
-4. Repeat this `TEST_ROUNDS` times, with a pause of 1 second in between: start a span or transaction, send an error with a new message in it, and send a log and a metric if the SDK supports them. Then flush.
+4. Repeat this `TEST_ROUNDS` times, with a pause of 1 second in between: start a span or transaction. In it, send an error with a new message, a log and a metric if the SDK supports them, and a `GET` request to `TEST_REQUEST_URL` with the trace headers that the SDK creates. Then flush.
 5. Exit with code 0.
 
 The action first runs the app without Spotlight. What Sentry gets then is what the other cases expect.
@@ -62,7 +62,8 @@ The action first runs the app without Spotlight. What Sentry gets then is what t
 | `no-dsn` | Spotlight gets everything without a DSN. |
 | `with-dsn` | Sentry and Spotlight both get everything. |
 | `same-envelopes` | Both get the same items, grouped into envelopes the same way, so that one server can match the copies. |
-| `sampling` | With a sample rate of 0, Spotlight still gets the error and the span, and Sentry doesn't. Also checked without a DSN, unless `no-dsn` is a known gap. |
+| `sampling` | With a sample rate of 0, Spotlight still gets the error and the span, and Sentry doesn't. The trace headers of the app's own request say the same about sampling as without Spotlight. Also checked without a DSN, unless `no-dsn` is a known gap. |
+| `no-sample-rate` | The same without a sample rate, where Sentry gets the error but not the span. |
 | `spotlight-down` | Sentry isn't affected when Spotlight is down, and Spotlight gets data again within about 3 seconds after it's up. |
 | `failure-log` | The SDK logs that Spotlight is down, but not for every envelope. |
 | `spotlight-errors` | When Spotlight returns 500 or 429, Sentry isn't affected and gets no client reports about it. |

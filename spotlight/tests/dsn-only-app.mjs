@@ -8,4 +8,5 @@ if (dsn) {
     method: 'POST',
     body: lines.map(line => JSON.stringify(line)).join('\n'),
   });
+  await fetch(process.env.TEST_REQUEST_URL, { headers: { 'sentry-trace': 'trace-span-1' } });
 }

@@ -16,6 +16,7 @@ const GAPS = [
   'with-dsn',
   'same-envelopes',
   'sampling',
+  'no-sample-rate',
   'spotlight-down',
   'failure-log',
   'spotlight-errors',
