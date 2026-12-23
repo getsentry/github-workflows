@@ -280,18 +280,22 @@ const CASES = {
     return same ? [] : [`Spotlight and Sentry didn't get the same items in the same envelopes`];
   },
 
-  sampling: async ({ run, all }) => {
+  sampling: async ({ run, all, knownGaps }) => {
     const withDsn = await run({ option: 'url', sampleRate: 0 });
-    const withoutDsn = await run({ option: 'url', sampleRate: 0, dsn: null });
-    return [
+    const problems = [
       ...expectKinds('with a DSN, Spotlight', withDsn.local, all),
       ...expectKinds(
         'with a DSN, Sentry',
         withDsn.sentry,
         all.filter(kind => kind !== 'error' && kind !== 'span'),
       ),
-      ...expectKinds('without a DSN, Spotlight', withoutDsn.local, all),
     ];
+    // An SDK that doesn't start without a DSN can still pass this case
+    if (!knownGaps['no-dsn']) {
+      const withoutDsn = await run({ option: 'url', sampleRate: 0, dsn: null });
+      problems.push(...expectKinds('without a DSN, Spotlight', withoutDsn.local, all));
+    }
+    return problems;
   },
 
   'spotlight-down': async ({ run, all }) => {
@@ -400,7 +404,7 @@ async function main() {
       runs.push(result);
       return result;
     };
-    const found = await check({ run, all });
+    const found = await check({ run, all, knownGaps });
     const problems = [...new Set([...found, ...runs.flatMap(result => result.problems)])];
 
     const gap = knownGaps[name];
