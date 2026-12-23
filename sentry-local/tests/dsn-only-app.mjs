@@ -1,4 +1,4 @@
-// An app whose SDK has no Spotlight support
+// An app whose SDK has no Sentry Local support
 const dsn = process.env.SENTRY_DSN;
 
 if (dsn) {

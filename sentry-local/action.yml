@@ -1,5 +1,5 @@
-name: 'Spotlight test'
-description: 'Runs a small app with your SDK against fake Sentry and Spotlight servers, and checks it against the Spotlight SDK spec'
+name: 'Sentry Local test'
+description: 'Runs a small app with your SDK against fake Sentry and Sentry Local servers, and checks it against the Sentry Local SDK spec'
 author: 'Sentry'
 
 inputs:
@@ -18,10 +18,10 @@ inputs:
 runs:
   using: 'composite'
   steps:
-    - name: Run the Spotlight test
+    - name: Run the Sentry Local test
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
         COMMAND: ${{ inputs.command }}
         KNOWN_GAPS: ${{ inputs.known-gaps }}
-      run: node "$GITHUB_ACTION_PATH/check-spotlight.mjs" "$COMMAND" "$KNOWN_GAPS"
+      run: node "$GITHUB_ACTION_PATH/check-sentry-local.mjs" "$COMMAND" "$KNOWN_GAPS"
