@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-const SCRIPT = join(import.meta.dirname, '..', 'check-spotlight.mjs');
+const SCRIPT = join(import.meta.dirname, '..', 'check-sentry-local.mjs');
 const APP = `node "${join(import.meta.dirname, 'dsn-only-app.mjs')}"`;
 const GAPS = [
   'env-url',
@@ -17,15 +17,15 @@ const GAPS = [
   'same-envelopes',
   'sampling',
   'no-sample-rate',
-  'spotlight-down',
+  'local-down',
   'failure-log',
-  'spotlight-errors',
-  'spotlight-hangs',
+  'local-errors',
+  'local-hangs',
   'dsn-errors',
   'self-instrumentation',
 ];
 
-const dir = mkdtempSync(join(tmpdir(), 'spotlight-'));
+const dir = mkdtempSync(join(tmpdir(), 'sentry-local-'));
 after(() => rmSync(dir, { recursive: true }));
 
 function run(command, gaps) {

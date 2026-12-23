@@ -56,8 +56,8 @@ jobs:
       - name: Check syntax
         run: node -c dangerfile.js
 
-  spotlight:
-    name: Spotlight Test
+  sentry-local:
+    name: Sentry Local Test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -69,13 +69,13 @@ jobs:
           node-version: '24'
 
       - run: node --test
-        working-directory: spotlight
+        working-directory: sentry-local
 
       - run: npm ci --ignore-scripts
-        working-directory: spotlight/tests/node-app
+        working-directory: sentry-local/tests/node-app
 
-      - uses: ./spotlight
+      - uses: ./sentry-local
         with:
-          working-directory: spotlight/tests/node-app
+          working-directory: sentry-local/tests/node-app
           command: node app.mjs
           known-gaps: known-gaps.json

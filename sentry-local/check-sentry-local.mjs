@@ -1,5 +1,5 @@
 // Checks an SDK against https://develop.sentry.dev/sdk/foundations/client/integrations/spotlight/
-// Usage: node check-spotlight.mjs <command> [known-gaps.json]
+// Usage: node check-sentry-local.mjs <command> [known-gaps.json]
 import { spawn } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -7,12 +7,12 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import zlib from 'node:zlib';
 
 const DEFAULT_PORT = 8969;
-const SPOTLIGHT_PATH = '/stream/session-id/app-id';
+const LOCAL_PATH = '/stream/session-id/app-id';
 const RUN_TIMEOUT_MS = 30_000;
 const HANG_LIMIT_MS = 5_000;
 const MAX_FAILURE_LOG_LINES = 5;
-// Spotlight starts after some rounds, so that SDKs that give up after a few failures do so, and backoff still ends in time
-const LATE_START = { rounds: 6, spotlightStartsAfter: 2 };
+// Sentry Local starts after some rounds, so that SDKs that give up after a few failures do so, and backoff still ends in time
+const LATE_START = { rounds: 6, localStartsAfter: 2 };
 const DELIVERY_FAILURES = ['send_error', 'network_error', 'ratelimit_backoff', 'queue_overflow'];
 
 // Item types that carry the same kind of data. Other types don't matter here.
@@ -102,7 +102,7 @@ class Receiver {
     return this.items.filter(item => item.kind === kind).length;
   }
 
-  /** What each envelope contains, without its header and client reports, which can differ between Sentry and Spotlight. */
+  /** What each envelope contains, without its header and client reports, which can differ between Sentry and Sentry Local. */
   get contents() {
     return this.requests
       .map(({ items }) => items.filter(item => item.kind !== 'client_report').map(item => item.raw))
@@ -117,7 +117,7 @@ class Receiver {
   }
 }
 
-/** Problems for lost data that Sentry was told about, though only Spotlight failed. */
+/** Problems for lost data that Sentry was told about, though only Sentry Local failed. */
 function expectNoLosses(who, receiver) {
   const reasons = receiver.items
     .filter(({ kind }) => kind === 'client_report')
@@ -135,14 +135,14 @@ async function freePort() {
 /** Runs the app once and returns what each server got. `service` is what the app calls itself. */
 async function runApp(
   command,
-  { dsn = {}, spotlight = {}, env, option, sampleRate = 1, rounds = 1, spotlightStartsAfter = 0, killWhen } = {},
+  { dsn = {}, server = {}, env, option, sampleRate = 1, rounds = 1, localStartsAfter = 0, killWhen } = {},
 ) {
   const sentry = await new Receiver(dsn ?? {}).listen();
-  const local = new Receiver(spotlight);
+  const local = new Receiver(server);
   const fallback = await new Receiver().listen(DEFAULT_PORT);
   const service = await new Receiver().listen();
-  const port = spotlightStartsAfter ? await freePort() : (await local.listen()).port;
-  const url = `http://localhost:${port}${SPOTLIGHT_PATH}`;
+  const port = localStartsAfter ? await freePort() : (await local.listen()).port;
+  const url = `http://localhost:${port}${LOCAL_PATH}`;
 
   const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith('SENTRY_'));
   const child = spawn(command, {
@@ -154,7 +154,7 @@ async function runApp(
       ...(sampleRate !== null && { TEST_SAMPLE_RATE: String(sampleRate) }),
       TEST_ROUNDS: String(rounds),
       TEST_REQUEST_URL: `http://localhost:${service.port}/`,
-      // Not the host that Spotlight has, because SDKs ignore requests to the DSN's host
+      // Not the host that Sentry Local has, because SDKs ignore requests to the DSN's host
       ...(dsn && { SENTRY_DSN: `http://key@127.0.0.1:${sentry.port}/1` }),
       ...(env !== undefined && { SENTRY_SPOTLIGHT: env === 'url' ? url : env }),
       ...(option !== undefined && { TEST_SPOTLIGHT: option === 'url' ? url : option }),
@@ -172,7 +172,7 @@ async function runApp(
   });
   const deadline = Date.now() + RUN_TIMEOUT_MS;
   while (!exited && Date.now() < deadline && !killWhen?.(result)) {
-    if (spotlightStartsAfter && !local.port && sentry.count('error') >= spotlightStartsAfter) {
+    if (localStartsAfter && !local.port && sentry.count('error') >= localStartsAfter) {
       await sleep(500); // Let the rest of that round fail too
       await local.listen(port);
     }
@@ -199,9 +199,9 @@ async function runApp(
   return { ...result, output };
 }
 
-/** Guards cases that would also pass if the SDK never used Spotlight. */
+/** Guards cases that would also pass if the SDK never used Sentry Local. */
 function expectRequests(receiver) {
-  return receiver.requests.length ? [] : ['Spotlight got no requests'];
+  return receiver.requests.length ? [] : ['Sentry Local got no requests'];
 }
 
 /** What the app's own request tells the service about sampling. */
@@ -214,12 +214,12 @@ function samplingHeaders({ service }) {
   ].join(', ');
 }
 
-/** Checks that only Spotlight gets the `dropped` kinds, and that nothing else changes. */
+/** Checks that only Sentry Local gets the `dropped` kinds, and that nothing else changes. */
 async function checkSampling({ run, all, knownGaps }, sampleRate, dropped) {
   const off = await run({ sampleRate });
   const on = await run({ sampleRate, option: 'url' });
   const problems = [
-    ...expectKinds('with a DSN, Spotlight', on.local, all),
+    ...expectKinds('with a DSN, Sentry Local', on.local, all),
     ...expectKinds(
       'with a DSN, Sentry',
       on.sentry,
@@ -227,19 +227,19 @@ async function checkSampling({ run, all, knownGaps }, sampleRate, dropped) {
     ),
   ];
   const [before, after] = [samplingHeaders(off), samplingHeaders(on)];
-  if (before !== after) problems.push(`the app's own request has ${after}. Without Spotlight, it has ${before}`);
+  if (before !== after) problems.push(`the app's own request has ${after}. Without Sentry Local, it has ${before}`);
 
   // An SDK that doesn't start without a DSN can still pass this case
   if (!knownGaps['no-dsn']) {
     const { local } = await run({ option: 'url', sampleRate, dsn: null });
-    problems.push(...expectKinds('without a DSN, Spotlight', local, all));
+    problems.push(...expectKinds('without a DSN, Sentry Local', local, all));
   }
   return problems;
 }
 
-/** Lines that are about Spotlight, by its name or its port. */
-function spotlightLines({ output, port }) {
-  return output.split('\n').filter(line => /spotlight/i.test(line) || line.includes(`:${port}`));
+/** Lines that are about Sentry Local, by its name, its old name, or its port. */
+function localLines({ output, port }) {
+  return output.split('\n').filter(line => /spotlight|sentry.local/i.test(line) || line.includes(`:${port}`));
 }
 
 /**
@@ -253,9 +253,9 @@ const CASES = {
 
   'env-url': async ({ run, all }) => {
     const { local } = await run({ env: 'url' });
-    const problems = expectKinds('Spotlight', local, all);
+    const problems = expectKinds('Sentry Local', local, all);
     for (const { path, headers } of local.requests) {
-      if (path !== SPOTLIGHT_PATH) problems.push(`sent to ${path}, not ${SPOTLIGHT_PATH}`);
+      if (path !== LOCAL_PATH) problems.push(`sent to ${path}, not ${LOCAL_PATH}`);
       if (!headers['content-type']?.startsWith('application/x-sentry-envelope')) {
         problems.push(`Content-Type is ${headers['content-type']}`);
       }
@@ -294,62 +294,62 @@ const CASES = {
     return [
       ...expectKinds('with a URL in both, the URL in the option', url.local, all),
       ...expectKinds('with a URL in both, the URL in the env var', url.fallback, []),
-      ...expectKinds('with the option off, Spotlight', off.local, []),
+      ...expectKinds('with the option off, Sentry Local', off.local, []),
     ];
   },
 
   'no-dsn': async ({ run, all }) => {
     const { local } = await run({ dsn: null, option: 'url' });
-    return expectKinds('Spotlight', local, all);
+    return expectKinds('Sentry Local', local, all);
   },
 
   'with-dsn': async ({ run, all }) => {
     const { local, sentry } = await run({ option: 'url' });
-    return [...expectKinds('Spotlight', local, all), ...expectKinds('Sentry', sentry, all)];
+    return [...expectKinds('Sentry Local', local, all), ...expectKinds('Sentry', sentry, all)];
   },
 
   'same-envelopes': async ({ run }) => {
     const { local, sentry } = await run({ option: 'url', rounds: 2 });
-    const [toSpotlight, toSentry] = [local.contents, sentry.contents];
-    const same = toSpotlight.length === toSentry.length && toSpotlight.every((items, i) => items === toSentry[i]);
-    return same ? [] : [`Spotlight and Sentry didn't get the same items in the same envelopes`];
+    const [toLocal, toSentry] = [local.contents, sentry.contents];
+    const same = toLocal.length === toSentry.length && toLocal.every((items, i) => items === toSentry[i]);
+    return same ? [] : [`Sentry Local and Sentry didn't get the same items in the same envelopes`];
   },
 
   sampling: context => checkSampling(context, 0, ['error', 'span']),
 
   'no-sample-rate': context => checkSampling(context, null, ['span']),
 
-  'spotlight-down': async ({ run, all }) => {
+  'local-down': async ({ run, all }) => {
     const { local, sentry } = await run({ option: 'url', ...LATE_START });
     const problems = [...expectKinds('Sentry', sentry, all), ...expectNoLosses('Sentry', sentry)];
-    if (!local.count('error')) problems.push('Spotlight got no errors after it came up');
+    if (!local.count('error')) problems.push('Sentry Local got no errors after it came up');
     return problems;
   },
 
   'failure-log': async ({ run }) => {
     const up = await run({ option: 'url', rounds: LATE_START.rounds });
     const down = await run({ option: 'url', ...LATE_START });
-    const lines = spotlightLines(down).length - spotlightLines(up).length;
-    if (lines < 1) return ['logged nothing when Spotlight was down'];
-    return lines > MAX_FAILURE_LOG_LINES ? [`logged ${lines} lines when Spotlight was down`] : [];
+    const lines = localLines(down).length - localLines(up).length;
+    if (lines < 1) return ['logged nothing when Sentry Local was down'];
+    return lines > MAX_FAILURE_LOG_LINES ? [`logged ${lines} lines when Sentry Local was down`] : [];
   },
 
-  'spotlight-errors': async ({ run, all }) => {
+  'local-errors': async ({ run, all }) => {
     const problems = [];
     for (const status of [500, 429]) {
-      const { local, sentry } = await run({ option: 'url', rounds: 2, spotlight: { status } });
+      const { local, sentry } = await run({ option: 'url', rounds: 2, server: { status } });
       problems.push(...expectRequests(local));
-      const who = `when Spotlight returns ${status}, Sentry`;
+      const who = `when Sentry Local returns ${status}, Sentry`;
       problems.push(...expectKinds(who, sentry, all), ...expectNoLosses(who, sentry));
     }
     return problems;
   },
 
-  'spotlight-hangs': async ({ run, all }) => {
+  'local-hangs': async ({ run, all }) => {
     const hasAll = ({ sentry }) => all.every(kind => sentry.kinds.includes(kind));
     const { local, sentry } = await run({
       option: 'url',
-      spotlight: { hangs: true },
+      server: { hangs: true },
       killWhen: result => {
         const first = result.local.requests[0] ?? result.sentry.requests[0];
         return first && ((hasAll(result) && result.local.requests.length) || Date.now() - first.at > HANG_LIMIT_MS);
@@ -363,9 +363,9 @@ const CASES = {
     const rounds = 2;
     for (const status of [500, 429]) {
       const { local } = await run({ option: 'url', rounds, dsn: { status } });
-      problems.push(...expectKinds(`when Sentry returns ${status}, Spotlight`, local, all));
+      problems.push(...expectKinds(`when Sentry returns ${status}, Sentry Local`, local, all));
       if (local.count('error') !== rounds) {
-        problems.push(`when Sentry returns ${status}, Spotlight got ${local.count('error')} of ${rounds} errors`);
+        problems.push(`when Sentry returns ${status}, Sentry Local got ${local.count('error')} of ${rounds} errors`);
       }
     }
     return problems;
@@ -374,14 +374,14 @@ const CASES = {
   'self-instrumentation': async ({ run }) => {
     const { local, sentry, port } = await run({ option: 'url', rounds: 2 });
     const problems = expectRequests(local);
-    for (const [name, receiver] of Object.entries({ Spotlight: local, Sentry: sentry })) {
+    for (const [name, receiver] of Object.entries({ 'Sentry Local': local, Sentry: sentry })) {
       const recorded = receiver.items.flatMap(({ payload }) => [payload.breadcrumbs, payload.spans, payload.items]);
       if (JSON.stringify(recorded).includes(`:${port}/stream`)) {
-        problems.push(`${name} got breadcrumbs or spans for the Spotlight requests`);
+        problems.push(`${name} got breadcrumbs or spans for the Sentry Local requests`);
       }
     }
     if (local.requests.some(({ headers }) => headers['sentry-trace'])) {
-      problems.push('the Spotlight requests have trace headers');
+      problems.push('the Sentry Local requests have trace headers');
     }
     return problems;
   },
@@ -399,19 +399,19 @@ function expectKinds(who, receiver, expected) {
 
 async function main() {
   const [command, knownGapsPath] = process.argv.slice(2);
-  if (!command) throw new Error('Usage: node check-spotlight.mjs <command> [known-gaps.json]');
+  if (!command) throw new Error('Usage: node check-sentry-local.mjs <command> [known-gaps.json]');
   const knownGaps = knownGapsPath ? JSON.parse(readFileSync(knownGapsPath, 'utf8')) : {};
   const unknown = Object.keys(knownGaps).filter(name => !CASES[name]);
   if (unknown.length) throw new Error(`Unknown cases in ${knownGapsPath}: ${unknown.join(', ')}`);
 
-  // What the app sends to Sentry without Spotlight is what every other case expects
+  // What the app sends to Sentry without Sentry Local is what every other case expects
   const baseline = await runApp(command);
   const all = baseline.sentry.kinds;
   const isTraced = baseline.service.requests[0]?.headers['sentry-trace']?.endsWith('-1');
   if (baseline.problems.length || !all.includes('error') || !all.includes('span') || !isTraced) {
     console.log(baseline.output);
     throw new Error(
-      `Without Spotlight, the app has to send an error and a span to SENTRY_DSN, ` +
+      `Without Sentry Local, the app has to send an error and a span to SENTRY_DSN, ` +
         `a request with a sampled sentry-trace header to TEST_REQUEST_URL, and exit. ` +
         [
           `It sent: ${all.join(', ') || 'nothing'}`,
@@ -449,7 +449,7 @@ async function main() {
   }
 
   if (process.env.GITHUB_STEP_SUMMARY) {
-    const table = ['### Spotlight test', '', '| Case | Result | Details |', '|------|--------|---------|', ...rows, ''];
+    const table = ['### Sentry Local test', '', '| Case | Result | Details |', '|------|--------|---------|', ...rows, ''];
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, table.join('\n'));
   }
   process.exitCode = failed ? 1 : 0;
