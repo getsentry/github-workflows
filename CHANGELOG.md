@@ -4,7 +4,7 @@
 
 ### Features
 
-- Sentry Local Test - Add an action that runs a small app with an SDK against fake Sentry and Sentry Local servers, and checks it against the [Sentry Local SDK spec](https://develop.sentry.dev/sdk/foundations/client/integrations/spotlight/). ([#194](https://github.com/getsentry/github-workflows/pull/194))
+- Sentry Local Test - Add an action that runs a small app with an SDK against fake Sentry and Sentry Local servers, and checks it against the [Sentry Local SDK spec](https://develop.sentry.dev/sdk/foundations/client/integrations/spotlight/). ([#194](https://github.com/getsentry/github-workflows/pull/194), [#195](https://github.com/getsentry/github-workflows/pull/195))
 
 ### Fixes
 
