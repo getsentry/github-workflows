@@ -63,7 +63,7 @@ The action first runs the app without Spotlight. What Sentry gets then is what t
 | `with-dsn` | Sentry and Spotlight both get everything. |
 | `same-envelopes` | Both get the same items, grouped into envelopes the same way, so that one server can match the copies. |
 | `sampling` | With a sample rate of 0, Spotlight still gets the error and the span, and Sentry doesn't. |
-| `spotlight-down` | Sentry isn't affected when Spotlight is down, and Spotlight gets data once it's up. |
+| `spotlight-down` | Sentry isn't affected when Spotlight is down, and Spotlight gets data again within about 3 seconds after it's up. |
 | `failure-log` | The SDK logs that Spotlight is down, but not for every envelope. |
 | `spotlight-errors` | When Spotlight returns 500 or 429, Sentry isn't affected and gets no client reports about it. |
 | `spotlight-hangs` | When Spotlight never answers, Sentry still gets everything within 5 seconds. |
