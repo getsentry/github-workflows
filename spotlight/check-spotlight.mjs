@@ -55,9 +55,8 @@ function parseEnvelope(body) {
       payload = body.subarray(offset, offset + length);
       offset += length + 1;
     }
-    if (KINDS[type]) {
-      items.push({ kind: KINDS[type], payload: JSON.parse(payload) });
-    }
+    const kind = KINDS[type];
+    items.push({ kind, payload: kind && JSON.parse(payload), raw: `${line}\n${payload.toString('latin1')}` });
   }
   return items;
 }
@@ -96,11 +95,20 @@ class Receiver {
   }
 
   get items() {
-    return this.requests.flatMap(request => request.items);
+    return this.requests.flatMap(request => request.items).filter(item => item.kind);
   }
 
   count(kind) {
     return this.items.filter(item => item.kind === kind).length;
+  }
+
+  /** What each envelope contains, without its header and client reports, which can differ between Sentry and Spotlight. */
+  get contents() {
+    return this.requests
+      .map(({ items }) => items.filter(item => item.kind !== 'client_report').map(item => item.raw))
+      .filter(items => items.length)
+      .map(items => items.join('\n'))
+      .sort();
   }
 
   /** The kinds of telemetry that arrived, without client reports. */
@@ -263,6 +271,13 @@ const CASES = {
   'with-dsn': async ({ run, all }) => {
     const { local, sentry } = await run({ option: 'url' });
     return [...expectKinds('Spotlight', local, all), ...expectKinds('Sentry', sentry, all)];
+  },
+
+  'same-envelopes': async ({ run }) => {
+    const { local, sentry } = await run({ option: 'url', rounds: 2 });
+    const [toSpotlight, toSentry] = [local.contents, sentry.contents];
+    const same = toSpotlight.length === toSentry.length && toSpotlight.every((items, i) => items === toSentry[i]);
+    return same ? [] : [`Spotlight and Sentry didn't get the same items in the same envelopes`];
   },
 
   sampling: async ({ run, all }) => {

@@ -14,6 +14,7 @@ const GAPS = [
   'option-beats-env',
   'no-dsn',
   'with-dsn',
+  'same-envelopes',
   'sampling',
   'spotlight-down',
   'failure-log',

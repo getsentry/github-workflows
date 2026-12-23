@@ -61,6 +61,7 @@ The action first runs the app without Spotlight. What Sentry gets then is what t
 | `option-beats-env` | A URL or `false` in the option wins over `SENTRY_SPOTLIGHT`. |
 | `no-dsn` | Spotlight gets everything without a DSN. |
 | `with-dsn` | Sentry and Spotlight both get everything. |
+| `same-envelopes` | Both get the same items, grouped into envelopes the same way, so that one server can match the copies. |
 | `sampling` | With a sample rate of 0, Spotlight still gets the error and the span, and Sentry doesn't. |
 | `spotlight-down` | Sentry isn't affected when Spotlight is down, and Spotlight gets data once it's up. |
 | `failure-log` | The SDK logs that Spotlight is down, but not for every envelope. |
