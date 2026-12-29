@@ -18,7 +18,11 @@ on:
 permissions:
   contents: write      # To modify files and create commits
   pull-requests: write # To create and update pull requests
-  actions: write       # To cancel previous workflow runs
+
+# Stop an older run that is still going when a new one starts
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # Update a git submodule
