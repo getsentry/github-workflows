@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changes
+
+- Updater - Stop cancelling previous workflow runs, which used a third-party action. To keep that behavior, set `concurrency` in the calling workflow as the [README](updater/README.md) shows. The `actions: write` permission is no longer needed. ([#196](https://github.com/getsentry/github-workflows/pull/196))
+
 ### Features
 
 - Sentry Local Test - Add an action that runs a small app with an SDK against fake Sentry and Sentry Local servers, and checks it against the [Sentry Local SDK spec](https://develop.sentry.dev/sdk/foundations/client/integrations/spotlight/). ([#194](https://github.com/getsentry/github-workflows/pull/194), [#195](https://github.com/getsentry/github-workflows/pull/195))
